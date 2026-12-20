@@ -2,19 +2,21 @@ const axios = require("axios");
 
 const LAT = 36.75;
 const LON = 3.06;
-
-const OPEN_METEO_URL =
-  `https://api.open-meteo.com/v1/forecast?latitude=${LAT}&longitude=${LON}` +
-  `&current=temperature_2m,relative_humidity_2m&timezone=UTC`;
-
-const MET_NO_URL =
-  `https://api.met.no/weatherapi/locationforecast/2.0/compact?lat=${LAT}&lon=${LON}`;
+const UA = "bessalem-iot-weather/1.0 (student project)";
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-// API principale : Open-Meteo
 async function fromOpenMeteo() {
-  const { data } = await axios.get(OPEN_METEO_URL, { timeout: 10000 });
+  const { data } = await axios.get("https://api.open-meteo.com/v1/forecast", {
+    params: {
+      latitude: LAT,
+      longitude: LON,
+      current: "temperature_2m,relative_humidity_2m",
+      timezone: "UTC"
+    },
+    timeout: 10000,
+    headers: { "User-Agent": UA }
+  });
   return {
     temperature: data.current.temperature_2m,
     humidity: data.current.relative_humidity_2m,
@@ -22,15 +24,15 @@ async function fromOpenMeteo() {
   };
 }
 
-// API de secours : MET Norway
 async function fromMetNo() {
-  const { data } = await axios.get(MET_NO_URL, {
-    timeout: 10000,
-    headers: {
-      "User-Agent":
-        "bessalem-iot-weather/1.0 github.com/lyndabessalem5-dev/part3-iot-weather"
+  const { data } = await axios.get(
+    "https://api.met.no/weatherapi/locationforecast/2.0/compact",
+    {
+      params: { lat: LAT, lon: LON },
+      timeout: 10000,
+      headers: { "User-Agent": UA }
     }
-  });
+  );
   const d = data.properties.timeseries[0].data.instant.details;
   return {
     temperature: d.air_temperature,
@@ -39,19 +41,40 @@ async function fromMetNo() {
   };
 }
 
+async function fromWttr() {
+  const { data } = await axios.get("https://wttr.in/Algiers?format=j1", {
+    timeout: 15000,
+    headers: { "User-Agent": UA }
+  });
+  const c = data.current_condition[0];
+  return {
+    temperature: Number(c.temp_C),
+    humidity: Number(c.humidity),
+    timestamp: new Date()
+  };
+}
+
 async function fetchWeather() {
-  // 3 essais sur Open-Meteo avec pause croissante
-  for (let i = 1; i <= 3; i++) {
-    try {
-      return await fromOpenMeteo();
-    } catch (err) {
-      console.error(`Open-Meteo essai ${i} échoué : ${err.message}`);
-      if (i < 3) await sleep(i * 1500);
+  const sources = [
+    ["Open-Meteo", fromOpenMeteo],
+    ["MET Norway", fromMetNo],
+    ["wttr.in", fromWttr]
+  ];
+
+  for (const [name, fn] of sources) {
+    for (let i = 1; i <= 2; i++) {
+      try {
+        const result = await fn();
+        console.log(`Source utilisée : ${name}`);
+        return result;
+      } catch (err) {
+        const status = err.response ? err.response.status : "";
+        console.error(`${name} essai ${i} échoué : ${err.message} ${status}`);
+        if (i < 2) await sleep(1500);
+      }
     }
   }
-  // Sinon : API de secours
-  console.log("Passage à l'API de secours (MET Norway)");
-  return await fromMetNo();
+  throw new Error("Toutes les sources météo ont échoué");
 }
 
 module.exports = fetchWeather;
