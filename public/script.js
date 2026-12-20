@@ -32,7 +32,10 @@ document.getElementById("fetchBtn").addEventListener("click", async () => {
   status.textContent = "Collecte en cours...";
   try {
     const res = await fetch("/api/readings/fetch-now", { method: "POST" });
-    if (!res.ok) throw new Error("Erreur serveur");
+    if (!res.ok) {
+  const d = await res.json().catch(() => ({}));
+  throw new Error(d.error || "Erreur serveur");
+}
     status.textContent = "Nouvelle mesure enregistrée ✔";
     await refresh();
   } catch (e) {

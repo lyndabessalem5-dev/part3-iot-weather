@@ -11,8 +11,9 @@ router.post("/readings/fetch-now", async (req, res) => {
     const reading = await Reading.create(data);
     res.status(201).json(reading);
   } catch (err) {
-    res.status(500).json({ error: err.message });
-  }
+  console.error("fetch-now erreur :", err.message);
+  res.status(500).json({ error: err.message });
+}
 });
 
 // GET /api/readings/current : dernière mesure
